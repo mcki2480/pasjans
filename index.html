@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pasjans">
+<title>Pasjans</title>
+<meta name="claude:search" content="Klasyczny pasjans Klondike po polsku, bez reklam, na iPada i komputer. Karty przeciąga się palcem albo przenosi stuknięciem; jest cofanie, podpowiedź, dobieranie po 1 lub 3 karty i automatyczne dokończenie. Duże karty na zielonym suknie, jak w pasjansie z Windowsa.">
+<style>
+:root{--felt:#17653a;--felt2:#0f4a29;--bar:#0b3a20;--red:#c8102e;--ink:#121212;color-scheme:light}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:var(--felt2);color:#fff;font:18px/1.3 -apple-system,"Helvetica Neue",Arial,sans-serif;display:flex;flex-direction:column;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--bar);display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px}
+header h1{font-size:22px;margin:0 8px 0 4px;font-weight:700}
+button{font-family:inherit;font-size:19px;font-weight:600;line-height:1;min-height:48px;padding:0 16px;border-radius:10px;border:0;background:#f3efe2;color:#0b3a20;cursor:pointer}
+button:active{transform:scale(.96)}
+button:disabled{opacity:.4}
+button:focus-visible{outline:3px solid #ffd34d;outline-offset:2px}
+#dok{background:#ffd34d}
+#info{margin-left:auto;font-size:17px;opacity:.9;padding-right:6px}
+</style>
+<header>
+<h1>Pasjans</h1>
+<button id="nowa">Nowa gra</button>
+<button id="cofnij">Cofnij</button>
+<button id="podp">Podpowiedź</button>
+<button id="dob">Dobieraj: 1</button>
+<button id="dok" hidden>Dokończ</button>
+<span id="info"></span>
+</header>
+<style>
+#board{position:relative;flex:1;background:radial-gradient(ellipse at 50% 30%,var(--felt),var(--felt2));touch-action:none;overflow:hidden}
+.card,.slot{position:absolute;width:var(--cw);height:calc(var(--cw)*1.4);border-radius:calc(var(--cw)*.08)}
+.slot{border:2px solid rgba(255,255,255,.28);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.3);font-size:calc(var(--cw)*.42);font-weight:700}
+.card{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.45);transition:left .18s ease,top .18s ease;cursor:pointer;will-change:left,top}
+.card.red{color:var(--red)}
+.card .f{position:absolute;inset:0;display:none}
+.card.up .f{display:block}
+.card:not(.up){background:repeating-linear-gradient(45deg,#2456a8 0 6px,#1d4790 6px 12px);border:calc(var(--cw)*.05) solid #fff}
+.c{position:absolute;top:calc(var(--cw)*.04);left:calc(var(--cw)*.07);font-size:calc(var(--cw)*.27);font-weight:700;line-height:1;letter-spacing:-.02em;white-space:nowrap}
+.c.b{top:auto;left:auto;bottom:calc(var(--cw)*.04);right:calc(var(--cw)*.07);transform:rotate(180deg)}
+.m{position:absolute;left:0;right:0;top:50%;transform:translateY(-42%);text-align:center;font-size:calc(var(--cw)*.55);line-height:1}
+.m.fc{font-size:calc(var(--cw)*.42);font-weight:700}
+.card.drag{transition:none;box-shadow:0 8px 18px rgba(0,0,0,.5)}
+.card.hint{box-shadow:0 0 0 4px #ffd34d,0 0 18px #ffd34d}
+#ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:5000}
+#ov[hidden]{display:none}
+#box{background:#fff;color:#0b3a20;border-radius:16px;padding:28px 30px;text-align:center;max-width:90vw;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+#box p{font-size:26px;font-weight:700;margin:0 0 20px}
+#box div{display:flex;gap:12px;justify-content:center}
+#box button{background:#17653a;color:#fff;min-width:110px}
+#box button.no{background:#e4e0d4;color:#0b3a20}
+</style>
+<div id="board"></div>
+<div id="ov" hidden><div id="box"><p id="msg"></p><div><button id="tak">Tak</button><button id="nie" class="no">Nie</button></div></div></div>
+<script>
+{
+const KEY='pasjans-v1',SKEY='pasjans-staty';
+const SU=['♠','♥','♦','♣'],RK=['','A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+const suit=id=>Math.floor(id/13),rank=id=>id%13+1,red=id=>suit(id)==1||suit(id)==2;
+const board=document.getElementById('board'),$=i=>document.getElementById(i);
+let S,hist=[],G,drag=null,busy=false,stats={wins:0,played:0};
+const els={},pos={},tabBot=[],slots={};
+try{stats=Object.assign(stats,JSON.parse(localStorage.getItem(SKEY))||{})}catch(e){}
+
+for(let id=0;id<52;id++){
+  const e=document.createElement('div');e.className='card'+(red(id)?' red':'');e.dataset.id=id;
+  const r=RK[rank(id)],s=SU[suit(id)],face=rank(id)>10;
+  e.innerHTML=`<div class="f"><span class="c">${r}${s}</span><span class="m${face?' fc':''}">${face?r+s:s}</span><span class="c b">${r}${s}</span></div>`;
+  els[id]=e;board.appendChild(e);
+}
+const mkSlot=(k,t)=>{const e=document.createElement('div');e.className='slot';e.dataset.slot=k;e.textContent=t;slots[k]=e;board.appendChild(e)};
+mkSlot('stock','↻');for(let f=0;f<4;f++)mkSlot('f'+f,'A');for(let i=0;i<7;i++)mkSlot('t'+i,'K');
+
+function newGame(){
+  const d=[...Array(52).keys()];
+  for(let i=51;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
+  const draw=S?S.draw:(stats.draw||1);
+  S={stock:[],waste:[],found:[[],[],[],[]],tab:[[],[],[],[],[],[],[]],draw,moves:0,won:false};
+  for(let i=0;i<7;i++)for(let k=0;k<=i;k++)S.tab[i].push({id:d.pop(),up:k==i});
+  while(d.length)S.stock.push({id:d.pop(),up:false});
+  hist=[];stats.played++;saveStats();
+}
+const pile=p=>p.t=='tab'?S.tab[p.i]:p.t=='found'?S.found[p.i]:p.t=='waste'?S.waste:S.stock;
+const last=a=>a[a.length-1];
+function find(id){
+  for(const [t,arr] of [['stock',[S.stock]],['waste',[S.waste]],['found',S.found],['tab',S.tab]])
+    for(let i=0;i<arr.length;i++){const k=arr[i].findIndex(c=>c.id==id);if(k>=0)return{t,i,k}}
+}
+function canFound(id,f){const t=last(S.found[f]);return t?suit(t.id)==suit(id)&&rank(id)==rank(t.id)+1:rank(id)==1}
+function canTab(id,i){const t=last(S.tab[i]);return t?t.up&&red(t.id)!=red(id)&&rank(t.id)==rank(id)+1:rank(id)==13}
+function draggable(l){const p=pile(l);return l.t=='tab'?p[l.k].up:(l.t=='waste'||l.t=='found')&&l.k==p.length-1}
+
+function snap(){hist.push(JSON.stringify(S));if(hist.length>300)hist.shift()}
+function moveCards(l,dest,noHist){
+  if(!noHist)snap();
+  const src=pile(l),cards=src.splice(l.k);pile(dest).push(...cards);
+  if(l.t=='tab'&&src.length&&!last(src).up)last(src).up=true;
+  S.moves++;after();
+}
+function drawStock(){
+  if(!S.stock.length&&!S.waste.length)return;
+  snap();
+  if(S.stock.length){for(let n=Math.min(S.draw,S.stock.length);n>0;n--){const c=S.stock.pop();c.up=true;S.waste.push(c)}}
+  else{S.stock=S.waste.reverse().map(c=>({id:c.id,up:false}));S.waste=[]}
+  S.moves++;after();
+}
+function autoMove(l){
+  const p=pile(l),id=p[l.k].id,single=l.k==p.length-1;
+  if(single&&l.t!='found')for(let f=0;f<4;f++)if(canFound(id,f))return moveCards(l,{t:'found',i:f});
+  let empty=-1;
+  for(let i=0;i<7;i++){
+    if(l.t=='tab'&&l.i==i)continue;
+    if(canTab(id,i)){if(S.tab[i].length)return moveCards(l,{t:'tab',i});if(empty<0)empty=i}
+  }
+  if(empty>=0&&!(l.t=='tab'&&l.k==0))return moveCards(l,{t:'tab',i:empty});
+  for(let k=l.k;k<p.length;k++)els[p[k].id].animate([{transform:'translateX(0)'},{transform:'translateX(-7px)'},{transform:'translateX(7px)'},{transform:'translateX(0)'}],{duration:260});
+}
+const canAuto=()=>!S.stock.length&&!S.waste.length&&S.tab.every(p=>p.every(c=>c.up))&&!S.won;
+function autoFinish(){
+  if(busy)return;busy=true;snap();
+  const step=()=>{
+    let best=null;
+    S.tab.forEach((p,i)=>{const c=last(p);if(c)for(let f=0;f<4;f++)if(canFound(c.id,f)&&(!best||rank(c.id)<best.r))best={l:{t:'tab',i,k:p.length-1},f,r:rank(c.id)}});
+    if(!best){busy=false;return}
+    moveCards(best.l,{t:'found',i:best.f},true);
+    if(!S.won)setTimeout(step,110);else busy=false;
+  };step();
+}
+function hint(){
+  const show=ids=>{ids.forEach(id=>{const e=id=='stock'?slots.stock:els[id];e.classList.add('hint');setTimeout(()=>e.classList.remove('hint'),1500)})};
+  const tops=[];S.tab.forEach((p,i)=>{if(p.length)tops.push({t:'tab',i,k:p.length-1})});if(S.waste.length)tops.push({t:'waste',i:0,k:S.waste.length-1});
+  for(const l of tops){const id=pile(l)[l.k].id;for(let f=0;f<4;f++)if(canFound(id,f))return show([id])}
+  for(let i=0;i<7;i++){const p=S.tab[i],k=p.findIndex(c=>c.up);if(k<0)continue;const id=p[k].id;
+    for(let j=0;j<7;j++)if(j!=i&&canTab(id,j)&&(S.tab[j].length||k>0))return show(p.slice(k).map(c=>c.id))}
+  if(S.waste.length){const id=last(S.waste).id;for(let j=0;j<7;j++)if(canTab(id,j))return show([id])}
+  if(S.stock.length||S.waste.length)return show([S.stock.length?last(S.stock).id:'stock']);
+  ask('Brak ruchów. Nowa gra?',()=>{newGame();after()});
+}
+
+function layout(){
+  const W=board.clientWidth,H=board.clientHeight,gap=Math.max(6,Math.round(W*.012));
+  const cw=Math.floor(Math.min((W-gap*8)/7,(H-gap*3)/(1.4*3.3))),ch=Math.round(cw*1.4);
+  G={W,H,gap,cw,ch,x0:(W-(7*cw+6*gap))/2,ty:gap,tabY:gap*2+ch};
+  board.style.setProperty('--cw',cw+'px');
+}
+const cx=i=>G.x0+i*(G.cw+G.gap);
+function place(id,x,y,z,up){const e=els[id];e.style.left=x+'px';e.style.top=y+'px';e.style.zIndex=z;e.classList.toggle('up',up);pos[id]=[x,y]}
+function setSlot(k,x,y){slots[k].style.left=x+'px';slots[k].style.top=y+'px'}
+function render(){
+  layout();
+  setSlot('stock',cx(0),G.ty);for(let f=0;f<4;f++)setSlot('f'+f,cx(3+f),G.ty);for(let i=0;i<7;i++)setSlot('t'+i,cx(i),G.tabY);
+  S.stock.forEach((c,k)=>place(c.id,cx(0),G.ty,10+k,false));
+  const wl=S.waste.length;
+  S.waste.forEach((c,k)=>{const j=S.draw==3?Math.max(0,k-(wl-3)):0;place(c.id,cx(1)+j*G.cw*.3,G.ty,100+k,true)});
+  S.found.forEach((p,f)=>p.forEach((c,k)=>place(c.id,cx(3+f),G.ty,200+k,true)));
+  const dd=G.ch*.13,du=G.ch*.3,avail=G.H-G.tabY-G.gap-G.ch;
+  S.tab.forEach((p,i)=>{
+    let sum=0;for(let k=0;k<p.length-1;k++)sum+=p[k].up?du:dd;
+    const sc=sum>avail?avail/sum:1;let y=G.tabY;
+    p.forEach((c,k)=>{place(c.id,cx(i),y,300+k,c.up);if(k<p.length-1)y+=(c.up?du:dd)*sc});
+    tabBot[i]=y+G.ch;
+  });
+  ui();
+}
+function ui(){
+  $('cofnij').disabled=!hist.length||busy;
+  $('dob').textContent='Dobieraj: '+S.draw;
+  $('dok').hidden=!canAuto();
+  $('info').textContent=`Ruchy: ${S.moves} · Wygrane: ${stats.wins}`;
+}
+function saveStats(){try{localStorage.setItem(SKEY,JSON.stringify(stats))}catch(e){}}
+function after(){
+  if(!S.won&&S.found.every(p=>p.length==13)){S.won=true;stats.wins++;saveStats();setTimeout(()=>ask('Brawo, wygrana! Jeszcze raz?',()=>{newGame();after()}),500)}
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  render();
+}
+let onYes=null;
+function ask(t,yes){$('msg').textContent=t;onYes=yes;$('ov').hidden=false}
+$('tak').onclick=()=>{$('ov').hidden=true;onYes&&onYes()};
+$('nie').onclick=()=>{$('ov').hidden=true};
+
+$('nowa').onclick=()=>{if(busy)return;if(S.moves>0&&!S.won)ask('Zacząć nową grę?',()=>{newGame();after()});else{newGame();after()}};
+$('cofnij').onclick=()=>{if(busy||!hist.length)return;S=JSON.parse(hist.pop());after()};
+$('podp').onclick=()=>{if(!busy)hint()};
+$('dob').onclick=()=>{S.draw=S.draw==1?3:1;stats.draw=S.draw;saveStats();after()};
+$('dok').onclick=autoFinish;
+
+board.addEventListener('pointerdown',e=>{
+  if(busy||drag)return;
+  const ce=e.target.closest('.card'),se=e.target.closest('.slot');
+  if(!ce&&!(se&&se.dataset.slot=='stock'))return;
+  e.preventDefault();
+  let l=null,ids=[];
+  if(ce){l=find(+ce.dataset.id);}
+  const stock=!ce||l.t=='stock';
+  if(!stock){if(!draggable(l))return;ids=pile(l).slice(l.k).map(c=>c.id)}
+  drag={l,ids,stock,x:e.clientX,y:e.clientY,moved:false,id:e.pointerId};
+  try{board.setPointerCapture(e.pointerId)}catch(_){}
+});
+board.addEventListener('pointermove',e=>{
+  if(!drag||drag.stock||e.pointerId!=drag.id)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(!drag.moved&&Math.hypot(dx,dy)<8)return;
+  if(!drag.moved){drag.moved=true;drag.ids.forEach((id,n)=>{els[id].classList.add('drag');els[id].style.zIndex=1000+n})}
+  drag.ids.forEach(id=>els[id].style.transform=`translate(${dx}px,${dy}px)`);
+});
+function end(e,cancel){
+  if(!drag||e.pointerId!=drag.id)return;
+  const d=drag;drag=null;
+  if(d.stock){if(!cancel)drawStock();return}
+  if(!d.moved){if(!cancel)autoMove(d.l);return}
+  const dx=e.clientX-d.x,dy=e.clientY-d.y,id=d.ids[0];
+  d.ids.forEach(i=>{const el=els[i];el.style.left=(pos[i][0]+dx)+'px';el.style.top=(pos[i][1]+dy)+'px';el.style.transform=''});
+  void board.offsetWidth;
+  d.ids.forEach(i=>els[i].classList.remove('drag'));
+  let best=null,ba=0;
+  if(!cancel){
+    const r={x:pos[id][0]+dx,y:pos[id][1]+dy,w:G.cw,h:G.ch};
+    const ov=b=>Math.max(0,Math.min(r.x+r.w,b.x+b.w)-Math.max(r.x,b.x))*Math.max(0,Math.min(r.y+r.h,b.y+b.h)-Math.max(r.y,b.y));
+    if(d.ids.length==1)for(let f=0;f<4;f++){if(d.l.t=='found'&&d.l.i==f)continue;if(canFound(id,f)){const a=ov({x:cx(3+f),y:G.ty,w:G.cw,h:G.ch});if(a>ba){ba=a;best={t:'found',i:f}}}}
+    for(let i=0;i<7;i++){if(d.l.t=='tab'&&d.l.i==i)continue;if(canTab(id,i)){const a=ov({x:cx(i),y:G.tabY,w:G.cw,h:tabBot[i]-G.tabY});if(a>ba){ba=a;best={t:'tab',i}}}}
+  }
+  if(best)moveCards(d.l,best);else render();
+}
+board.addEventListener('pointerup',e=>end(e,false));
+board.addEventListener('pointercancel',e=>end(e,true));
+addEventListener('resize',()=>{if(S)render()});
+
+function start(d){
+  let st=d&&d.S;
+  if(st)hist=d.hist||[];
+  else{try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}}
+  if(st&&st.tab&&st.tab.length==7)S=st;else newGame();
+  window.claude?.hot?.snapshot(()=>({S,hist:hist.slice(-60)}));
+  render();
+}
+const hot=window.claude?.hot;
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script>
+</body>
+</html>
