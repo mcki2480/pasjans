@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pasjans">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0b3a20">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
 <title>Pasjans</title>
 <meta name="claude:search" content="Klasyczny pasjans Klondike po polsku, bez reklam, na iPada i komputer. Karty przeciąga się palcem albo przenosi stuknięciem; jest cofanie, podpowiedź, dobieranie po 1 lub 3 karty i automatyczne dokończenie. Duże karty na zielonym suknie, jak w pasjansie z Windowsa.">
 <style>
@@ -244,6 +249,7 @@ function start(d){
 }
 const hot=window.claude?.hot;
 hot?.ready?hot.ready(start):start(hot?.data??{});
+if((location.protocol=='https:'||location.hostname=='localhost')&&'serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 }
 </script>
 </body>
